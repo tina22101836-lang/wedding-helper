@@ -791,7 +791,7 @@ const DEFAULT_AFTER=[
 {done:false,category:'緊急聯絡',item:'更新緊急聯絡人資料',who:'各自',need:'建議',date:'',note:'公司、醫療院所、會員或其他重要服務若有留緊急聯絡人，可視需要更新。'}
 ];
 const DEFAULT_PREP=[{owner:'共同',done:false,item:'結婚登記',place:'斗六戶政事務所',date:'2026-12-29',docs:'雙方國民身分證｜雙方戶口名簿｜結婚書約（2名成年證人簽名或蓋章）｜雙方最近2年符合身分證規格照片各1張或數位相片｜印章（或現場簽名）',note:'國內結婚可至任一戶政事務所辦理；若同時遷戶籍，需向遷入地戶政事務所確認。身分證換發規費每張50元。'}];
-const SHARED_APP_VERSION='20261107-sweetway-only';
+const SHARED_APP_VERSION='20261129-cache-cleanup';
 let sharedHasCache=false,sharedRemoteVerified=false,sharedLastRemoteAt='',sharedRemoteGiftCount=null,sharedSyncError='';
 function sharedErrorText(e){return (e?.message||String(e||'未知錯誤'))+(e?.code?' ['+e.code+']':'')}
 const SUPABASE_URL='https://puwqswhsvqwwjjokuejx.supabase.co';
@@ -850,7 +850,9 @@ function syncCloud(){
  return cloudSyncPromise;
 }
 
-const HISTORY_KEY=KEY+'-history-v1',REDO_KEY=KEY+'-redo-v1',HISTORY_MAX=30;
+const HISTORY_KEY=KEY+'-history-v1',REDO_KEY=KEY+'-redo-v1',HISTORY_MAX=5;
+// Trim only old undo/redo snapshots; never remove current or pending data.
+for(const k of [HISTORY_KEY,REDO_KEY]){try{const h=JSON.parse(localStorage.getItem(k)||'[]');if(Array.isArray(h)&&h.length>HISTORY_MAX)localStorage.setItem(k,JSON.stringify(h.slice(-HISTORY_MAX)))}catch(e){console.warn(e)}}
 let lastSavedSnapshot='';
 function cloneData(v){return JSON.parse(JSON.stringify(v))}
 function loadHistory(k){try{let a=JSON.parse(localStorage.getItem(k)||'[]');return Array.isArray(a)?a:[]}catch(e){return []}}
@@ -1263,10 +1265,10 @@ function lockViewControls(){
 
 const sharedRenderers=[renderSchedule,renderGift,renderPrep,renderAfter];
 [renderSchedule,renderGift,renderPrep,renderAfter]=sharedRenderers.map(fn=>function(){fn();lockViewControls()});
-let cloudRefreshRunning=false;
+let cloudRefreshRunning=false,lastRefreshAttempt=0;
 function sharedEditorBusy(){const active=document.activeElement;return !READ_ONLY&&((active?.matches('input,textarea,select')&&!active.closest('.filters,#shareModal,#featureGuideModal'))||!!document.querySelector('.recordModal.show:not(#shareModal):not(#featureGuideModal)'))}
-async function refreshSharedData(){if(cloudRefreshRunning||document.hidden||sharedEditorBusy())return;cloudRefreshRunning=true;try{if(pendingCloudWrite&&!READ_ONLY){if(cloudReady)await syncCloud();else await loadCloud()}else await loadCloud()}finally{cloudRefreshRunning=false}}
-setInterval(refreshSharedData,3000);
+async function refreshSharedData(){if(cloudRefreshRunning||document.hidden||sharedEditorBusy()||Date.now()-lastRefreshAttempt<(sharedSyncError?300000:60000))return;lastRefreshAttempt=Date.now();cloudRefreshRunning=true;try{if(pendingCloudWrite&&!READ_ONLY){if(cloudReady)await syncCloud();else await loadCloud()}else await loadCloud()}finally{cloudRefreshRunning=false}}
+setInterval(refreshSharedData,60000);
 window.addEventListener('focus',refreshSharedData);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshSharedData()});
 applyViewMode();renderSchedule();renderGift();renderPrep();renderAfter();renderOverview();lastSavedSnapshot=JSON.stringify(data);renderUndoMenu();loadCloud().then(()=>{lastSavedSnapshot=JSON.stringify(data);renderUndoMenu();if(CLAIM_TOKEN)handleClaimMode()});
