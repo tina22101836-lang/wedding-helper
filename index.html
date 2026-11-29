@@ -791,7 +791,7 @@ const DEFAULT_AFTER=[
 {done:false,category:'緊急聯絡',item:'更新緊急聯絡人資料',who:'各自',need:'建議',date:'',note:'公司、醫療院所、會員或其他重要服務若有留緊急聯絡人，可視需要更新。'}
 ];
 const DEFAULT_PREP=[{owner:'共同',done:false,item:'結婚登記',place:'斗六戶政事務所',date:'2026-12-29',docs:'雙方國民身分證｜雙方戶口名簿｜結婚書約（2名成年證人簽名或蓋章）｜雙方最近2年符合身分證規格照片各1張或數位相片｜印章（或現場簽名）',note:'國內結婚可至任一戶政事務所辦理；若同時遷戶籍，需向遷入地戶政事務所確認。身分證換發規費每張50元。'}];
-const SHARED_APP_VERSION='20261129-gift-repair';
+const SHARED_APP_VERSION='20261129-v1.6';
 let sharedHasCache=false,sharedRemoteVerified=false,sharedLastRemoteAt='',sharedRemoteGiftCount=null,sharedSyncError='';
 function sharedErrorText(e){return (e?.message||String(e||'未知錯誤'))+(e?.code?' ['+e.code+']':'')}
 const SUPABASE_URL='https://puwqswhsvqwwjjokuejx.supabase.co';
@@ -1294,6 +1294,8 @@ function applyGiftRecoveryLink(){
  }catch(e){console.error(e);alert('禮盒修復未完成：'+e.message)}
 }
 applyGiftRecoveryLink();
+const visibleVersion=document.createElement('div');visibleVersion.id='visibleAppVersion';visibleVersion.textContent='版本 V1.6｜2026/11/29';visibleVersion.style.cssText='position:fixed;bottom:calc(76px + env(safe-area-inset-bottom, 0px));right:12px;z-index:90;background:#fff;color:#78636b;border:1px solid #e5d9df;border-radius:8px;padding:4px 8px;font-size:11px;line-height:1.4;pointer-events:none';document.body.appendChild(visibleVersion);
+
 applyViewMode();renderSchedule();renderGift();renderPrep();renderAfter();renderOverview();lastSavedSnapshot=JSON.stringify(data);renderUndoMenu();loadCloud().then(()=>{lastSavedSnapshot=JSON.stringify(data);renderUndoMenu();if(CLAIM_TOKEN)handleClaimMode()});
 </script><style>
 body.familySimple header.siteHeader,body.familySimple>nav,body.familySimple #mobileNav,body.familySimple #overview>*:not(.familyHome),body.familySimple #gift>*:not(.familyGifts){display:none!important}
