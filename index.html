@@ -791,7 +791,7 @@ const DEFAULT_AFTER=[
 {done:false,category:'緊急聯絡',item:'更新緊急聯絡人資料',who:'各自',need:'建議',date:'',note:'公司、醫療院所、會員或其他重要服務若有留緊急聯絡人，可視需要更新。'}
 ];
 const DEFAULT_PREP=[{owner:'共同',done:false,item:'結婚登記',place:'斗六戶政事務所',date:'2026-12-29',docs:'雙方國民身分證｜雙方戶口名簿｜結婚書約（2名成年證人簽名或蓋章）｜雙方最近2年符合身分證規格照片各1張或數位相片｜印章（或現場簽名）',note:'國內結婚可至任一戶政事務所辦理；若同時遷戶籍，需向遷入地戶政事務所確認。身分證換發規費每張50元。'}];
-const SHARED_APP_VERSION='20261129-clean-view';
+const SHARED_APP_VERSION='20261129-safe-sync';
 let sharedHasCache=false,sharedRemoteVerified=false,sharedLastRemoteAt='',sharedRemoteGiftCount=null,sharedSyncError='';
 function sharedErrorText(e){return (e?.message||String(e||'未知錯誤'))+(e?.code?' ['+e.code+']':'')}
 const SUPABASE_URL='https://puwqswhsvqwwjjokuejx.supabase.co';
@@ -807,9 +807,13 @@ async function loadCloud(){
  if(!cloud){sharedSyncError='雲端程式未載入（網路或 CDN 無法使用）';setCloudState('☁️ 雲端連線失敗');return}
  const readRevision=cloudWriteRevision,readDuringWrite=pendingCloudWrite||cloudSyncRunning;
  try{
+  const {data:meta,error:metaError}=await cloud.from('wedding_data').select('id,updated_at').eq('share_key',SHARE_KEY).limit(1);
+  if(metaError)throw metaError;
+  if(meta?.length&&sharedRemoteVerified&&meta[0].updated_at===sharedLastRemoteAt&&!pendingCloudWrite){sharedSyncError='';return}
   const {data:rows,error}=await cloud.from('wedding_data').select('id,payload,updated_at').eq('share_key',SHARE_KEY).limit(1);
   if(error)throw error;
   if(rows&&rows.length){
+   if(pendingCloudWrite&&!READ_ONLY){throw new Error('本機有未同步資料，請先備份並確認雲端版本，避免覆蓋')}
    sharedRemoteVerified=true;sharedLastRemoteAt=rows[0].updated_at||'';sharedRemoteGiftCount=Array.isArray(rows[0].payload?.gifts)?rows[0].payload.gifts.length:null;
    if(!readDuringWrite&&!pendingCloudWrite&&readRevision===cloudWriteRevision){
     data=rows[0].payload;
@@ -837,13 +841,16 @@ function syncCloud(){
    do{
     const snapshot=JSON.stringify(data);
     setCloudState('☁️ 同步中');
-    const {data:written,error}=await cloud.from('wedding_data').update({payload:JSON.parse(snapshot),updated_at:new Date().toISOString()}).eq('share_key',SHARE_KEY).select('id');
+    if(!sharedRemoteVerified||!sharedLastRemoteAt)throw new Error('尚未確認雲端版本，已保留本機資料');
+    const writeAt=new Date().toISOString();
+    const {data:written,error}=await cloud.from('wedding_data').update({payload:JSON.parse(snapshot),updated_at:writeAt}).eq('share_key',SHARE_KEY).eq('updated_at',sharedLastRemoteAt).select('id,updated_at');
     if(error)throw error;
     if(!Array.isArray(written)||written.length!==1)throw new Error('雲端未確認寫入，請重試');
+    sharedLastRemoteAt=written[0].updated_at||writeAt;
     pendingCloudWrite=JSON.stringify(data)!==snapshot;
     try{if(!pendingCloudWrite)localStorage.removeItem(KEY+'-pending-write')}catch(e){console.warn(e)}
    }while(pendingCloudWrite);
-   sharedRemoteVerified=true;sharedLastRemoteAt=new Date().toISOString();sharedRemoteGiftCount=data.gifts.length;sharedSyncError='';setCloudState('☁️ 已同步｜禮盒 '+data.gifts.length+' 盒');return true;
+   sharedRemoteVerified=true;sharedRemoteGiftCount=data.gifts.length;sharedSyncError='';setCloudState('☁️ 已同步｜禮盒 '+data.gifts.length+' 盒');return true;
   }catch(e){console.error(e);sharedSyncError=sharedErrorText(e);pendingCloudWrite=true;try{localStorage.setItem(KEY+'-pending-write','1')}catch(ignore){}setCloudState('☁️ 尚未同步：新增或修改只在此裝置');return false}
   finally{cloudSyncRunning=false;cloudSyncPromise=null}
  })();
